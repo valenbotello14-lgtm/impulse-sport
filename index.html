@@ -830,8 +830,8 @@ function mesLabelCorto(k){if(!k)return'—';const[y,m]=k.split('-');return`${MES
 function addMonthKey(k,n){let[y,m]=k.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return`${y}-${String(m).padStart(2,'0')}`;}
 
 // ── DATA (SUPABASE) ─────────────────────────────────────────────────
-const SUPABASE_URL = 'https://pkrhxqbdpliwugiqmbga.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrcmh4cWJkcGxpd3VnaXFtYmdhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzMDQ0NDgsImV4cCI6MjEwODg4MDQ0OH0.z02X1RwS1j4D31ss5AYCoNdBGIzLKXekkUA4qWF3amc';
+const SUPABASE_URL = 'https://elhfdtxyvlqrzrcbsqci.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaGZkdHh5dmxxcnpyY2JzcWNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxODMyOTAsImV4cCI6MjExMTc1OTI5MH0.eEOL7-GW_i111G2lBq0TU3z2xUNwtTVmKfHs2jnQER8';
 
 let alumnos=[], nextId=1;
 
