@@ -467,6 +467,15 @@ input:focus,select:focus,textarea:focus{border-color:var(--cyan2);box-shadow:0 0
 
   <!-- ── HORARIOS ── -->
   <section class="section" id="sec-horarios">
+    <div class="toolbar">
+      <div class="mes-nav">
+        <button class="icon-btn" onclick="cambiarMesTurnos(-1)" title="Mes anterior">‹</button>
+        <div class="mes-nav-label" id="turnos-mes-label"></div>
+        <button class="icon-btn" onclick="cambiarMesTurnos(1)" title="Mes siguiente">›</button>
+      </div>
+      <button class="btn" id="btn-mes-actual-turnos" onclick="irMesActualTurnos()" style="display:none;">Hoy</button>
+      <button class="btn" onclick="copiarMesAnteriorTurnos()">⎘ Copiar mes anterior</button>
+    </div>
     <div class="week-grid" id="week-grid"></div>
     <div class="toolbar">
       <div class="day-pills" id="day-pills">
@@ -732,7 +741,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--cyan2);box-shadow:0 0
 <div class="overlay" id="overlay-disponibilidad" onclick="handleOvClick(event,'overlay-disponibilidad')">
   <div class="modal" style="max-width:560px">
     <h3><span>📋</span> Disponibilidad de cupos</h3>
-    <p style="font-size:11.5px;color:var(--text3);margin:0 0 14px;">Lunes a sábado — gimnasio y trabajo de campo, con los cupos libres de cada turno.</p>
+    <p style="font-size:11.5px;color:var(--text3);margin:0 0 14px;">Lunes a sábado — gimnasio y trabajo de campo de <span id="disponibilidad-mes"></span>, con los cupos libres de cada turno.</p>
     <div id="disponibilidad-body" style="max-height:60vh;overflow-y:auto;"></div>
     <div class="modal-footer">
       <button class="btn" onclick="closeModal('overlay-disponibilidad')">Cerrar</button>
@@ -821,8 +830,8 @@ function mesLabelCorto(k){if(!k)return'—';const[y,m]=k.split('-');return`${MES
 function addMonthKey(k,n){let[y,m]=k.split('-').map(Number);m+=n;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return`${y}-${String(m).padStart(2,'0')}`;}
 
 // ── DATA (SUPABASE) ─────────────────────────────────────────────────
-const SUPABASE_URL = 'https://pkrhxqbdpliwugiqmbga.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBrcmh4cWJkcGxpd3VnaXFtYmdhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzMDQ0NDgsImV4cCI6MjEwODg4MDQ0OH0.z02X1RwS1j4D31ss5AYCoNdBGIzLKXekkUA4qWF3amc';
+const SUPABASE_URL = 'https://elhfdtxyvlqrzrcbsqci.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaGZkdHh5dmxxcnpyY2JzcWNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxODMyOTAsImV4cCI6MjExMTc1OTI5MH0.eEOL7-GW_i111G2lBq0TU3z2xUNwtTVmKfHs2jnQER8';
 
 let alumnos=[], nextId=1;
 
@@ -1656,9 +1665,36 @@ function diaDeHoy(){ return DIAS[(new Date().getDay()+6)%7]; } // getDay(): 0=do
 let diaActual = diaDeHoy();
 function cambiarDia(d){ diaActual=d; renderHorarios(); }
 
+// Mes activo de la grilla de Horarios/Trabajo de campo — cada mes tiene sus propios turnos.
+let turnosMesActual = mesActualKey();
+function cambiarMesTurnos(delta){ turnosMesActual=addMonthKey(turnosMesActual,delta); renderHorarios(); }
+function irMesActualTurnos(){ turnosMesActual=mesActualKey(); renderHorarios(); }
+async function copiarMesAnteriorTurnos(){
+  const mesAnterior = addMonthKey(turnosMesActual,-1);
+  const horariosAnt = horarios.filter(h=>h.mes===mesAnterior);
+  const campoAnt = campoHorarios.filter(c=>c.mes===mesAnterior);
+  if(!horariosAnt.length && !campoAnt.length){ alert(`No hay turnos cargados en ${mesLabel(mesAnterior)} para copiar.`); return; }
+  const yaHay = horarios.some(h=>h.mes===turnosMesActual) || campoHorarios.some(c=>c.mes===turnosMesActual);
+  let msg = `¿Copiar ${horariosAnt.length} horario(s) de gimnasio y ${campoAnt.length} turno(s) de campo desde ${mesLabel(mesAnterior)} a ${mesLabel(turnosMesActual)}, con los alumnos ya anotados?`;
+  if(yaHay) msg += `\n\n⚠️ Ya hay turnos cargados en ${mesLabel(turnosMesActual)} — los copiados se suman, no reemplazan a los que ya tenés.`;
+  if(!confirm(msg))return;
+  try{
+    for(const h of horariosAnt){
+      const saved=await dbInsertHorario({dia:h.dia, hora:h.hora, nombre:h.nombre, cupo:h.cupo, inscriptos:[...(h.inscriptos||[])], mes:turnosMesActual});
+      horarios.push(saved);
+    }
+    for(const c of campoAnt){
+      const saved=await dbInsertCampoTurno({area:c.area, dia:c.dia, hora:c.hora, cupo:c.cupo, nota:c.nota, inscriptos:[...(c.inscriptos||[])], fechas_uso:[], mes:turnosMesActual});
+      campoHorarios.push(saved);
+    }
+    renderHorarios();
+    showToast(`✅ Copiados ${horariosAnt.length+campoAnt.length} turno(s)`,'success');
+  }catch(e){ showToast('❌ Error al copiar. Revisá tu conexión.', 'error'); }
+}
+
 // Estadísticas de un día (anotados, cupos libres) — usadas por la grilla semanal y por el calendario mensual.
-function statsParaDia(d){
-  const turnosDia = horarios.filter(h=>h.dia===d);
+function statsParaDia(d, mes=turnosMesActual){
+  const turnosDia = horarios.filter(h=>h.dia===d && h.mes===mes);
   const anotados = turnosDia.reduce((s,h)=>s+((h.inscriptos||[]).length),0);
   const conCupo = turnosDia.filter(h=>h.cupo!=null);
   const libres = conCupo.reduce((s,h)=>s+Math.max(0,h.cupo-(h.inscriptos||[]).length),0);
@@ -1691,10 +1727,11 @@ function openDisponibilidad(){
   document.getElementById('overlay-disponibilidad').classList.add('open');
 }
 function renderDisponibilidad(){
+  document.getElementById('disponibilidad-mes').textContent = mesLabel(turnosMesActual);
   const diasLaborales = DIAS.filter(d=>d!=='Domingo');
   const html = diasLaborales.map(d=>{
-    const turnosGym = horarios.filter(h=>h.dia===d).map(h=>({hora:h.hora, cupo:h.cupo, inscriptos:h.inscriptos||[], label:h.nombre||'Turno', tipo:'Gimnasio'}));
-    const turnosCampo = campoHorarios.filter(c=>c.dia===d).map(c=>({hora:c.hora, cupo:c.cupo, inscriptos:c.inscriptos||[], label:c.nota||'Turno', tipo:c.area}));
+    const turnosGym = horarios.filter(h=>h.dia===d && h.mes===turnosMesActual).map(h=>({hora:h.hora, cupo:h.cupo, inscriptos:h.inscriptos||[], label:h.nombre||'Turno', tipo:'Gimnasio'}));
+    const turnosCampo = campoHorarios.filter(c=>c.dia===d && c.mes===turnosMesActual).map(c=>({hora:c.hora, cupo:c.cupo, inscriptos:c.inscriptos||[], label:c.nota||'Turno', tipo:c.area}));
     const todos = [...turnosGym, ...turnosCampo].sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
     let filas;
     if(!todos.length){
@@ -1721,7 +1758,7 @@ function renderDisponibilidad(){
   document.getElementById('disponibilidad-body').innerHTML = html;
 }
 function openMesHorarios(){
-  mesHorariosActual = mesActualKey();
+  mesHorariosActual = turnosMesActual;
   renderMesHorarios();
   document.getElementById('overlay-mes-horarios').classList.add('open');
 }
@@ -1739,7 +1776,7 @@ function renderMesHorarios(){
   for(let dia=1; dia<=diasEnMes; dia++){
     const fecha = `${y}-${String(m).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
     const nombreDia = DIAS[(offset+dia-1)%7];
-    const st = statsParaDia(nombreDia);
+    const st = statsParaDia(nombreDia, mesHorariosActual);
     const dotColor = !st.turnosDia.length ? 'var(--text3)' : (!st.conCupo.length ? 'var(--cyan2)' : (st.hayLibre ? 'var(--green)' : 'var(--red)'));
     cells += `<div class="month-cell${!st.turnosDia.length?' sin-turnos':''}${fecha===hoy?' hoy':''}" onclick="cambiarDia('${nombreDia}');closeModal('overlay-mes-horarios')" title="${nombreDia}">
       <div class="mc-num">${dia}</div>
@@ -1759,12 +1796,14 @@ function renderInscChip(alumnoId, tipo, turnoId){
 }
 
 function renderHorarios(){
+  document.getElementById('turnos-mes-label').textContent = mesLabel(turnosMesActual).replace(/^./,c=>c.toUpperCase());
+  document.getElementById('btn-mes-actual-turnos').style.display = turnosMesActual===mesActualKey() ? 'none' : 'inline-flex';
   renderWeekGrid();
   renderCampoHorarios();
   document.querySelectorAll('.day-pill').forEach(p=>p.classList.toggle('active', p.dataset.dia===diaActual));
-  const list = horarios.filter(h=>h.dia===diaActual).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
+  const list = horarios.filter(h=>h.dia===diaActual && h.mes===turnosMesActual).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
   const tb = document.getElementById('tbody-horarios');
-  if(!list.length){ tb.innerHTML = `<div class="empty"><div class="empty-icon">🗓️</div>No hay horarios cargados para ${diaActual}</div>`; return; }
+  if(!list.length){ tb.innerHTML = `<div class="empty"><div class="empty-icon">🗓️</div>No hay horarios cargados para ${diaActual} en ${mesLabel(turnosMesActual)}</div>`; return; }
   tb.innerHTML = list.map(h=>{
     const inscriptos = h.inscriptos||[];
     const lleno = h.cupo!=null && inscriptos.length>=h.cupo;
@@ -1830,7 +1869,7 @@ async function saveHorario(){
       const saved=await dbUpdateHorario(editHorarioId, {dia,hora,nombre,cupo});
       horarios=horarios.map(x=>x.id===editHorarioId?saved:x);
     }else{
-      const saved=await dbInsertHorario({dia,hora,nombre,cupo,inscriptos:[]});
+      const saved=await dbInsertHorario({dia,hora,nombre,cupo,inscriptos:[],mes:turnosMesActual});
       horarios.push(saved);
     }
     diaActual=dia;
@@ -1854,7 +1893,7 @@ async function deleteHorario(id){
 const CAMPO_SLUG = {'Inteligencia de Juego':'inteligencia','Velocidad':'velocidad'};
 function renderCampoHorarios(){
   Object.entries(CAMPO_SLUG).forEach(([area,slug])=>{
-    const list = campoHorarios.filter(c=>c.area===area)
+    const list = campoHorarios.filter(c=>c.area===area && c.mes===turnosMesActual)
       .sort((a,b)=> DIAS.indexOf(a.dia)-DIAS.indexOf(b.dia) || (a.hora||'').localeCompare(b.hora||''));
     const el = document.getElementById('campo-list-'+slug);
     if(!list.length){ el.innerHTML = `<div class="campo-empty">Sin turnos cargados</div>`; return; }
@@ -1937,7 +1976,7 @@ async function saveCampoTurno(){
       const saved=await dbUpdateCampoTurno(editCampoId, {dia,hora,cupo,nota});
       campoHorarios=campoHorarios.map(x=>x.id===editCampoId?saved:x);
     }else{
-      const saved=await dbInsertCampoTurno({area:campoAreaTarget,dia,hora,cupo,nota,inscriptos:[],fechas_uso:[]});
+      const saved=await dbInsertCampoTurno({area:campoAreaTarget,dia,hora,cupo,nota,inscriptos:[],fechas_uso:[],mes:turnosMesActual});
       campoHorarios.push(saved);
     }
     closeModal('overlay-campo'); renderCampoHorarios();
@@ -2006,11 +2045,13 @@ function abrirDuplicarAlumno(tipoOrigen, idOrigen, alumnoId){
   document.getElementById('dup-alumno-nombre').textContent = a?fullName(a):'';
   const opts=[];
   horarios.forEach(h=>{
+    if(h.mes!==turnosMesActual)return;
     if(tipoOrigen==='horario'&&h.id===idOrigen)return;
     if((h.inscriptos||[]).includes(alumnoId))return;
     opts.push(`<option value="horario:${h.id}">🏋️ ${h.dia} ${h.hora} — ${h.nombre||'Turno'}</option>`);
   });
   campoHorarios.forEach(c=>{
+    if(c.mes!==turnosMesActual)return;
     if(tipoOrigen==='campo'&&c.id===idOrigen)return;
     if((c.inscriptos||[]).includes(alumnoId))return;
     const icon = c.area==='Velocidad'?'⚡':'🧠';
